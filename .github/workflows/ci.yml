@@ -1,0 +1,61 @@
+# Basic CI for npm-based web projects: install, lint, build, test.
+#
+# To reuse in another project, copy this file and change the lines marked CHANGE.
+# Each project folder needs a package.json and a package-lock.json.
+# Lint, build and test only run if package.json defines that script.
+
+name: CI
+
+on:
+  push:
+    branches: [main] # CHANGE: your main branch
+  pull_request:
+    branches: [main] # CHANGE: your main branch
+  workflow_dispatch: # adds a manual "Run workflow" button
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.directory }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false # one folder failing doesn't cancel the others
+      matrix:
+        directory: [oasis, server] # CHANGE: folders containing package.json, or ["."] for the repo root
+        node-version: [22] # CHANGE: your Node version
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint --if-present
+
+      - name: Build
+        run: npm run build --if-present
+
+      - name: Test
+        run: |
+          # "npm init" adds a placeholder test script that always fails, so skip it
+          if grep -q "no test specified" package.json; then
+            echo "No tests yet, skipping"
+          else
+            npm test --if-present
+          fi
